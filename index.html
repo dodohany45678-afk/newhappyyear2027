@@ -60,11 +60,12 @@
       flex-direction: column;
       align-items: center;
       gap: 8px;
+      cursor: pointer;
     }
 
     .vinyl-disc {
-      width: 106px;
-      height: 106px;
+      width: 112px;
+      height: 112px;
       border-radius: 50%;
       position: relative;
       background:
@@ -79,7 +80,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      animation: spinVinyl 9s linear infinite;
+      animation: spinVinyl 8s linear infinite;
       animation-play-state: paused;
     }
 
@@ -88,8 +89,8 @@
     }
 
     .vinyl-cover {
-      width: 56px;
-      height: 56px;
+      width: 60px;
+      height: 60px;
       border-radius: 50%;
       object-fit: cover;
       border: 2px solid rgba(231, 201, 122, 0.65);
@@ -108,7 +109,7 @@
 
     .vinyl-title {
       font-size: 12px;
-      color: rgba(248, 241, 231, 0.78);
+      color: rgba(248, 241, 231, 0.82);
       letter-spacing: 0.4px;
     }
 
@@ -505,11 +506,11 @@
   <canvas id="bg-canvas"></canvas>
   <canvas id="confetti-canvas"></canvas>
 
-  <audio id="bg-music" src="./song.mp3" autoplay loop preload="auto"></audio>
+  <audio id="bg-music" autoplay loop playsinline preload="auto"></audio>
 
-  <div class="vinyl-widget" aria-hidden="true">
+  <div id="vinyl-widget" class="vinyl-widget" aria-label="الأسطوانة الموسيقية">
     <div id="vinyl-disc" class="vinyl-disc">
-      <img class="vinyl-cover" src="./cover.jpg" alt="غلاف الأغنية" />
+      <img id="vinyl-cover" class="vinyl-cover" src="./cover.jpg" alt="غلاف الأغنية" />
       <span class="vinyl-hole"></span>
     </div>
     <div class="vinyl-title">زحمة حياتي • مصطفى حجاج</div>
@@ -593,9 +594,32 @@
     // منتصف ليل 1 يناير 2027 بتوقيت القاهرة (UTC+2)
     const targetDate = new Date("2027-01-01T00:00:00+02:00").getTime();
 
-    // تشغيل الأغنية تلقائيًا إن سمح المتصفح + عند أول لمسة/ضغطة
+    // إعداد الصوت مع دعم أسماء الملفات المرفوعة
     const bgMusic = document.getElementById('bg-music');
     const vinylDisc = document.getElementById('vinyl-disc');
+    const vinylWidget = document.getElementById('vinyl-widget');
+    const vinylCover = document.getElementById('vinyl-cover');
+
+    const audioCandidates = [
+      './song.mp3',
+      './ssstik.io_1798037536188.mp3'
+    ];
+    let audioIndex = 0;
+
+    function setAudioSource(index) {
+      if (!bgMusic || index >= audioCandidates.length) return;
+      bgMusic.src = audioCandidates[index];
+      bgMusic.load();
+    }
+
+    if (vinylCover) {
+      vinylCover.addEventListener('error', () => {
+        if (!vinylCover.dataset.fallbackUsed) {
+          vinylCover.dataset.fallbackUsed = '1';
+          vinylCover.src = './1000303459.jpg';
+        }
+      });
+    }
 
     function syncVinylState() {
       if (!bgMusic || !vinylDisc) return;
@@ -604,18 +628,47 @@
 
     function tryPlayMusic() {
       if (!bgMusic) return;
-      bgMusic.play().then(syncVinylState).catch(syncVinylState);
+      bgMusic.muted = false;
+      bgMusic.play().then(syncVinylState).catch(() => {
+        syncVinylState();
+      });
     }
 
     if (bgMusic) {
+      setAudioSource(0);
+      bgMusic.addEventListener('error', () => {
+        audioIndex += 1;
+        if (audioIndex < audioCandidates.length) {
+          setAudioSource(audioIndex);
+          tryPlayMusic();
+        }
+      });
       bgMusic.addEventListener('play', syncVinylState);
       bgMusic.addEventListener('pause', syncVinylState);
       bgMusic.addEventListener('ended', syncVinylState);
       tryPlayMusic();
     }
 
+    if (vinylWidget) {
+      vinylWidget.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!bgMusic) return;
+        if (bgMusic.paused) {
+          tryPlayMusic();
+        } else {
+          bgMusic.pause();
+        }
+      });
+    }
+
     ['pointerdown', 'touchstart', 'click', 'keydown'].forEach((evt) => {
       document.addEventListener(evt, tryPlayMusic, { once: true, passive: true });
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && bgMusic && bgMusic.paused) {
+        tryPlayMusic();
+      }
     });
 
     const screens = {
